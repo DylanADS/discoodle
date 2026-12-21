@@ -20,9 +20,9 @@ public class FriendshipsService {
         if(userRepository.existsById(user_id)) {
             // Pick up one by one all IDs from list friends_id (which embodies all members the user has invited).
             for (Long aLong : friends_id) {
-                // Check if every members, specified with their ID in the list, exist.
+                // Check if every members specified with their ID in the list, exist.
                 if (userRepository.existsById(aLong)) {
-                    // Check if the relation doesn't already exist already :
+                    // Check if the relation doesn't exist already :
                     // - the user has already sent an invitation to this member.
                     // - or the member specified in friends_id has already sent an invitation to user_id.
                     if (!userRepository.getFriendListCompleteForSender(user_id).contains(aLong) && !userRepository.getFriendListCompleteForReceiver(aLong).contains(user_id)) {

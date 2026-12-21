@@ -24,11 +24,11 @@
     <!-- Porject main properties -->
     <properties>
         <main.basedir>${project.basedir}</main.basedir>
-        <skipTests>true</skipTests>
-        <db.port>{env.DB_PORT}</db.port>
-        <db.username>{env.DB_USERNAME}</db.username>
-        <db.password>{env.DB_PASSWORD}</db.password>
-        <db.host>{env.DB_HOST}</db.host>
+        <skipTests>false</skipTests>
+        <db.port>${env.DB_PORT}</db.port>
+        <db.username>${env.DB_USERNAME}</db.username>
+        <db.password>${env.DB_PASSWORD}</db.password>
+        <db.host>${env.DB_HOST}</db.host>
         <mainClass>com.discoodle.api.ApiApplication</mainClass>
     </properties>
 

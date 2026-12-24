@@ -13,15 +13,17 @@
 </template>
 
 <script>
-import {mapGetters} from "vuex";
+import { mapGetters } from "vuex";
 import axios from "axios";
 
 export default {
    name: "AdminGroup",
    computed: {
-      ...mapGetters(['getGroup', 'getUser'])
+      ...mapGetters(["getGroup", "getUser"]),
+      resolvedGroupId() {
+         return this.getGroup?.groups_id ?? this.$route.params.id ?? null;
+      },
    },
-
    data() {
       return {
          rights: {
@@ -31,34 +33,59 @@ export default {
             canModifyRoom: false,
             canModifyNotes: false,
             canStream: false,
-         }
-      }
+         },
+      };
    },
-
-   mounted() {
-      // Get rights of user in this group.
-      axios.get(`/api/groups/getRoleByGroupAndUser?user_id=${this.getUser.id}&group_id=${this.getGroup.groups_id}`).then(response => {
-         let fullRights = false;
-         response.data.forEach(elt => {
-            if (elt.rights === "*")
-               fullRights = true;
-         });
-
-         if (fullRights) {
-            this.rights = {
-               canSendMessage: true,
-               canReadMessage: true,
-               canChangeGroup: true,
-               canModifyRoom: true,
-               canModifyNotes: true,
-               canStream: true,
+   watch: {
+      resolvedGroupId: {
+         immediate: true,
+         handler(groupId) {
+            if (this.getUser?.id && groupId) {
+               this.fetchRights(this.getUser.id, groupId);
             }
-         } else {
-            response.data.sort((a, b) => {
-               return a.rights.length - b.rights.length;
-            });
+         },
+      },
+   },
+   methods: {
+      resetRights() {
+         this.rights = {
+            canSendMessage: false,
+            canReadMessage: false,
+            canChangeGroup: false,
+            canModifyRoom: false,
+            canModifyNotes: false,
+            canStream: false,
+         };
+      },
+      async fetchRights(userId, groupId) {
+         try {
+            const { data } = await axios.get(
+               `/api/groups/getRoleByGroupAndUser?user_id=${userId}&group_id=${groupId}`
+            );
 
-            const temp = response.data[response.data.length - 1].rights;
+            if (!Array.isArray(data) || data.length === 0) {
+               this.resetRights();
+               return;
+            }
+
+            const fullRights = data.some((elt) => elt.rights === "*");
+            if (fullRights) {
+               this.rights = {
+                  canSendMessage: true,
+                  canReadMessage: true,
+                  canChangeGroup: true,
+                  canModifyRoom: true,
+                  canModifyNotes: true,
+                  canStream: true,
+               };
+               return;
+            }
+
+            const sorted = [...data].sort(
+               (a, b) => (a.rights?.length || 0) - (b.rights?.length || 0)
+            );
+            const temp = sorted[sorted.length - 1]?.rights || "";
+
             this.rights = {
                canSendMessage: temp.includes("s"),
                canReadMessage: temp.includes("r"),
@@ -66,46 +93,13 @@ export default {
                canModifyRoom: temp.includes("c"),
                canModifyNotes: temp.includes("n"),
                canStream: temp.includes("l"),
-            }
+            };
+         } catch (err) {
+            console.warn("[AdminGroup] fetchRights:", err?.response?.status || err);
          }
-      })
+      },
    },
-   beforeRouteUpdate() {
-      // Get rights of user in this group.
-      axios.get(`/api/groups/getRoleByGroupAndUser?user_id=${this.getUser.id}&group_id=${this.getGroup.groups_id}`).then(response => {
-         let fullRights = false;
-         response.data.forEach(elt => {
-            if (elt.rights === "*")
-               fullRights = true;
-         });
-
-         if (fullRights) {
-            this.rights = {
-               canSendMessage: true,
-               canReadMessage: true,
-               canChangeGroup: true,
-               canModifyRoom: true,
-               canModifyNotes: true,
-               canStream: true,
-            }
-         } else {
-            response.data.sort((a, b) => {
-               return a.rights.length - b.rights.length;
-            });
-
-            const temp = response.data[response.data.length - 1].rights;
-            this.rights = {
-               canSendMessage: temp.includes("s"),
-               canReadMessage: temp.includes("r"),
-               canChangeGroup: temp.includes("p"),
-               canModifyRoom: temp.includes("c"),
-               canModifyNotes: temp.includes("n"),
-               canStream: temp.includes("l"),
-            }
-         }
-      })
-   },
-}
+};
 </script>
 
 <style scoped>

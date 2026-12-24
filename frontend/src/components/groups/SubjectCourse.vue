@@ -9,99 +9,114 @@
 
 <script>
 import axios from "axios";
-import {mapGetters} from "vuex";
+import { mapGetters } from "vuex";
 import TeacherView from "@/components/rtc/TeacherView";
 import StudentView from "@/components/rtc/StudentView";
 
 export default {
    name: "SubjectCourse",
-   components: {StudentView, TeacherView},
+   components: { StudentView, TeacherView },
    computed: {
-      ...mapGetters(['getGroup', 'getUser'])
+      ...mapGetters(["getGroup", "getUser"]),
+      resolvedGroupId() {
+         return this.getGroup?.groups_id ?? this.$route.params.id ?? null;
+      },
    },
    data() {
       return {
          rights: {
-
+            canSendMessage: false,
+            canReadMessage: false,
+            canChangeGroup: false,
+            canModifyRoom: false,
+            canModifyNotes: false,
+            canStream: false,
          },
          fullLoad: false,
-      }
+         lastFetchedKey: null,
+      };
    },
-   beforeRouteUpdate() {
-      // Get rights of user in this group.
-      axios.get(`/api/groups/getRoleByGroupAndUser?user_id=${this.getUser.id}&group_id=${this.getGroup.groups_id}`).then(response => {
-         let fullRights = false;
-         response.data.forEach(elt => {
-            if (elt.rights === "*")
-               fullRights = true;
-         });
-
-         if (fullRights) {
-            this.rights = {
-               canSendMessage: true,
-               canReadMessage: true,
-               canChangeGroup: true,
-               canModifyRoom: true,
-               canModifyNotes: true,
-               canStream: true,
+   watch: {
+      resolvedGroupId: {
+         immediate: true,
+         handler(groupId) {
+            const userId = this.getUser?.id;
+            if (userId && groupId) {
+               this.fetchRights(userId, groupId);
             }
-         } else {
-            response.data.sort((a, b) => {
-               return a.rights.length - b.rights.length;
-            });
-
-            const temp = response.data[response.data.length - 1].rights;
-            this.rights = {
-               canSendMessage: temp.includes("s"),
-               canReadMessage: temp.includes("r"),
-               canChangeGroup: temp.includes("p"),
-               canModifyRoom: temp.includes("c"),
-               canModifyNotes: temp.includes("n"),
-               canStream: temp.includes("l"),
-            }
+         },
+      },
+      "getUser.id"(userId) {
+         const groupId = this.resolvedGroupId;
+         if (userId && groupId) {
+            this.fetchRights(userId, groupId);
+         }
+      },
+   },
+   methods: {
+      resetRights() {
+         this.rights = {
+            canSendMessage: false,
+            canReadMessage: false,
+            canChangeGroup: false,
+            canModifyRoom: false,
+            canModifyNotes: false,
+            canStream: false,
+         };
+      },
+      async fetchRights(userId, groupId) {
+         const key = `${userId}:${groupId}`;
+         if (this.lastFetchedKey === key && this.fullLoad) {
+            return;
          }
 
-         this.fullLoad = true;
-      });
-   },
-   mounted() {
-      // Get rights of user in this group.
-      axios.get(`/api/groups/getRoleByGroupAndUser?user_id=${this.getUser.id}&group_id=${this.getGroup.groups_id}`).then(response => {
-         let fullRights = false;
-         response.data.forEach(elt => {
-            if (elt.rights === "*")
-               fullRights = true;
-         });
+         try {
+            const { data } = await axios.get(
+               `/api/groups/getRoleByGroupAndUser?user_id=${userId}&group_id=${groupId}`
+            );
 
-         if (fullRights) {
-            this.rights = {
-               canSendMessage: true,
-               canReadMessage: true,
-               canChangeGroup: true,
-               canModifyRoom: true,
-               canModifyNotes: true,
-               canStream: true,
+            if (!Array.isArray(data) || data.length === 0) {
+               this.resetRights();
+               this.fullLoad = true;
+               return;
             }
-         } else {
-            response.data.sort((a, b) => {
-               return a.rights.length - b.rights.length;
-            });
 
-            const temp = response.data[response.data.length - 1].rights;
-            this.rights = {
-               canSendMessage: temp.includes("s"),
-               canReadMessage: temp.includes("r"),
-               canChangeGroup: temp.includes("p"),
-               canModifyRoom: temp.includes("c"),
-               canModifyNotes: temp.includes("n"),
-               canStream: temp.includes("l"),
+            const fullRights = data.some((elt) => elt.rights === "*");
+            if (fullRights) {
+               this.rights = {
+                  canSendMessage: true,
+                  canReadMessage: true,
+                  canChangeGroup: true,
+                  canModifyRoom: true,
+                  canModifyNotes: true,
+                  canStream: true,
+               };
+            } else {
+               const sorted = [...data].sort(
+                  (a, b) => (a.rights?.length || 0) - (b.rights?.length || 0)
+               );
+               const temp = sorted[sorted.length - 1]?.rights || "";
+
+               this.rights = {
+                  canSendMessage: temp.includes("s"),
+                  canReadMessage: temp.includes("r"),
+                  canChangeGroup: temp.includes("p"),
+                  canModifyRoom: temp.includes("c"),
+                  canModifyNotes: temp.includes("n"),
+                  canStream: temp.includes("l"),
+               };
             }
+
+            this.lastFetchedKey = key;
+            this.fullLoad = true;
+         } catch (err) {
+            console.warn("[SubjectCourse] fetchRights:", err?.response?.status || err);
+            this.resetRights();
+            this.fullLoad = true;
          }
-
-         this.fullLoad = true;
-      })
-   }
-}
+      },
+   },
+};
 </script>
 
 <style scoped>
@@ -109,7 +124,6 @@ export default {
    height: calc(100vh - 100px);
    width: 100%;
 }
-
 
 .teacher-view {
    display: flex;

@@ -226,8 +226,8 @@
    </w-dialog>
 
    <w-notification
-         info
-         plain
+         :info="true"
+         :plain="true"
          absolute
          top
          v-if="sources.stream.active"
@@ -250,14 +250,15 @@ let stompClient = null;
 
 
 const firebaseConfig = {
-   apiKey: "AIzaSyB1nMvRom2_rglfpi02kcZ6TIgGDkmKgBU",
-   authDomain: "discoodle-rtc.firebaseapp.com",
-   projectId: "discoodle-rtc",
-   storageBucket: "discoodle-rtc.appspot.com",
-   messagingSenderId: "5609697082",
-   appId: "1:5609697082:web:e53778a4261f5a531e2a03",
-   measurementId: "G-DCH8KRF07S"
+  apiKey: "AIzaSyBqT7BqNlBg-SDcZQa3e7iqQIskRgNm-II",
+  authDomain: "discoodle.firebaseapp.com",
+  projectId: "discoodle",
+  storageBucket: "discoodle.firebasestorage.app",
+  messagingSenderId: "986127538751",
+  appId: "1:986127538751:web:7a4f1124ec0261e401368a",
+  measurementId: "G-0QYB1DS6TH"
 };
+
 
 if (!firebase.apps.length) {
    firebase.initializeApp(firebaseConfig);
@@ -275,77 +276,106 @@ export default {
    },
 
    methods: {
-      async webcam(isActive) {
-         // isActive tells if the cam is already active.
-
-         // So if it is, we need to remove cam
-         if (isActive) {
-            this.stream?.getTracks().forEach((track) => {
-               if (track.readyState === 'live') {
-                  track.stop();
-               }
-            });
-            this.stream = null;
-            this.sources.webcam.active = false;
-            // Else we're starting the cam
-         } else {
-            // Cancel screenshare if it's active
-            if (this.sources.screenshare.active) {
-               this.stream?.getTracks().forEach((track) => {
-                  if (track.readyState === 'live') {
-                     track.stop();
-                  }
-               });
-               this.stream = null;
-               this.sources.screenshare.active = false;
-            }
-            // Send stream to peer_connection and set the webcam as the stream.
-            this.stream = await navigator.mediaDevices.getUserMedia({
-               video: true,
-               audio: true
-            });
-            this.stream.getTracks().forEach((track) => {
-               this.peer_connection.addTrack(track, this.stream);
-            });
-            this.sources.webcam.active = true;
+      stopCurrentStream() {
+      this.stream?.getTracks().forEach((track) => {
+         if (track.readyState === 'live') {
+            track.stop();
          }
-      },
+      });
+      this.stream = null;
+   },
 
-      async screenshare(isActive) {
+   async attachStreamToPeerConnection(newStream) {
+      if (!this.peer_connection || !newStream) return;
+
+      const senders = this.peer_connection.getSenders();
+      const videoTrack = newStream.getVideoTracks()[0] || null;
+      const audioTrack = newStream.getAudioTracks()[0] || null;
+
+      if (audioTrack) {
+         audioTrack.enabled = this.sources.audio.active;
+      }
+
+      const videoSender = senders.find((s) => s.track && s.track.kind === 'video')
+         || senders.find((s) => s.track === null && s.dtmf === undefined);
+
+      if (videoSender && videoTrack) {
+         await videoSender.replaceTrack(videoTrack);
+      } else if (videoTrack) {
+         this.peer_connection.addTrack(videoTrack, newStream);
+      }
+
+      const audioSender = senders.find((s) => s.track && s.track.kind === 'audio');
+      if (audioSender && audioTrack) {
+         await audioSender.replaceTrack(audioTrack);
+      } else if (audioTrack) {
+         this.peer_connection.addTrack(audioTrack, newStream);
+      }
+   },
+
+   async webcam(isActive) {
+      if (isActive) {
+         this.stopCurrentStream();
+         this.sources.webcam.active = false;
+         return;
+      }
+
+      if (this.sources.screenshare.active) {
+         this.stopCurrentStream();
+         this.sources.screenshare.active = false;
+      }
+
+      const camStream = await navigator.mediaDevices.getUserMedia({
+         video: true,
+         audio: true
+      });
+      this.stream = camStream;
+      await this.attachStreamToPeerConnection(camStream);
+      this.sources.webcam.active = true;
+   },
+
+   async screenshare(isActive) {
          if (isActive) {
-            this.stream?.getTracks().forEach((track) => {
-               if (track.readyState === 'live') {
-                  track.stop();
-               }
-            });
-            this.stream = null;
+            this.stopCurrentStream();
             this.sources.screenshare.active = false;
-         } else {
-            if (this.sources.webcam.active) {
-               this.stream?.getTracks().forEach((track) => {
-                  if (track.readyState === 'live') {
-                     track.stop();
-                  }
-               });
-               this.stream = null;
-               this.sources.webcam.active = false;
+
+            const videoSender = this.peer_connection?.getSenders().find(
+               (s) => s.track && s.track.kind === 'video'
+            );
+            if (videoSender) {
+               await videoSender.replaceTrack(null).catch(() => {});
             }
-            this.stream = await navigator.mediaDevices.getDisplayMedia({
-               video: true,
-               audio: true
-            });
-            this.stream.getTracks().forEach((track) => {
-               this.peer_connection.addTrack(track, this.stream);
-            });
 
-            this.sources.screenshare.active = true;
+            if (!this.sources.webcam.active && this.sources.stream.active) {
+               this.send({
+                  type: "STREAM_PAUSED",
+                  callID: this.stream_id
+               });
+            }
+            return;
          }
-      },
 
-      mute(isActive) {
-         // todo : mute
-         this.sources.audio.active = !isActive;
-      },
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({
+         video: true,
+         audio: true
+      });
+      this.stream = displayStream;
+      await this.attachStreamToPeerConnection(displayStream);
+      this.sources.screenshare.active = true;
+   },
+
+   mute(isActive) {
+      const nextState = !isActive;
+      this.sources.audio.active = nextState;
+      this.stream?.getAudioTracks().forEach((track) => {
+         track.enabled = nextState;
+      });
+      this.peer_connection?.getSenders().forEach((sender) => {
+         if (sender.track && sender.track.kind === 'audio') {
+            sender.track.enabled = nextState;
+         }
+      });
+   },
 
       async startStream(isActive) {
          if (isActive) {
@@ -435,52 +465,90 @@ export default {
 
 
       connect() {
-         let ws = new SockJS("/ws");
-         stompClient = Stomp.over(ws);
-         // Comment the next line if you want to show websocket's logs
-         stompClient.debug = null
+         const groupId = this.getGroup?.groups_id ?? this.$route.params.id;
+         if (!groupId || this.isDestroyed) return;
+         if (stompClient && stompClient.connected) return;
 
-         stompClient.connect({}, () => {
-            stompClient.subscribe(`/conversations/stream_chat/${this.getGroup.groups_id}`, (sdkEvent) => {
-               this.onMessageReceived(sdkEvent);
-            })
-         }, this.errorCallBack);
+         const ws = new SockJS("/ws");
+         const client = Stomp.over(ws);
+         client.debug = null;
+         stompClient = client;
+
+         client.connect(
+            {},
+            () => {
+               if (this.isDestroyed || stompClient !== client) {
+                  try { client.disconnect(() => {}); } catch (e) {
+                  console.warn('[TeacherView] disconnect stale client:', e);
+               }
+                  return;
+               }
+               client.subscribe(`/conversations/stream_chat/${groupId}`, (sdkEvent) => {
+                  this.onMessageReceived(sdkEvent);
+               });
+            },
+            () => {
+               if (stompClient === client) {
+                  stompClient = null;
+               }
+               this.errorCallBack();
+            }
+         );
       },
+
       errorCallBack() {
-         setTimeout(() => {
-            this.connect();
+         if (this.isDestroyed || this.reconnectTimer) return;
+         this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            if (!this.isDestroyed) {
+               this.connect();
+            }
          }, 5000);
       },
+
       disconnect() {
-         if (stompClient !== null) {
-            stompClient.disconnect();
+         if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
          }
-         this.$refs["mini-chat"]?.disconnect();
+         const client = stompClient;
+         stompClient = null;
+         try {
+            if (client && client.connected) {
+               client.disconnect(() => {});
+            }
+         } catch (e) {
+            console.warn('[TeacherView] disconnect:', e);
+         }
       },
       onMessageReceived(payload) {
          const obj = JSON.parse(payload.body);
          if (obj.info === "IS_STREAMING") {
-            if (this.sources.stream.active) {
+            if (this.sources.stream.active && this.stream_id) {
                this.send({
                   type: "STREAM_STARTED",
                   callID: this.stream_id,
                   user_id: obj.user_id
                });
 
-               axios.get(`/api/users/infos?user_id=${obj.user_id}`).then(response => {
-                  if (this.userWatching.indexOf(response.data) !== -1)
-                     this.userWatching.push(response.data);
-               });
+               if (obj.user_id != null) {
+                  axios.get(`/api/users/infos?user_id=${obj.user_id}`).then((response) => {
+                     if (!this.userWatching.some((u) => u.id === response.data.id)) {
+                        this.userWatching.push(response.data);
+                     }
+                  }).catch(() => {});
+               }
             }
          }
       },
       send(info) {
-         stompClient.send(`/conversations/stream_chat/${this.getGroup.groups_id}`, {}, JSON.stringify({
+         const groupId = this.getGroup?.groups_id ?? this.$route.params.id;
+         if (!groupId || !stompClient || !stompClient.connected) return;
+         stompClient.send(`/conversations/stream_chat/${groupId}`, {}, JSON.stringify({
             info: info.type,
             callID: info.callID,
-         }))
+         }));
       },
-
    },
 
    data() {
@@ -494,34 +562,20 @@ export default {
             ],
             iceCandidatePoolSize: 10,
          },
-
          stream_id: null,
          stream: null,
-
          sources: {
-            webcam: {
-               active: false,
-            },
-            screenshare: {
-               active: false,
-            },
-            audio: {
-               active: true,
-            },
-            stream: {
-               active: false,
-            }
+            webcam: { active: false },
+            screenshare: { active: false },
+            audio: { active: true },
+            stream: { active: false }
          },
-
          userWatching: [],
          showDrawer: false,
-
          quizPopUp: {
             show: false,
             question: "",
-            answer: [
-               {id: 1, prop: '', need: true}
-            ],
+            answer: [{ id: 1, prop: '', need: true }],
             multiple: true
          },
          quizForm: {
@@ -529,6 +583,8 @@ export default {
                required: value => !!value || 'Vous devez remplir ce champ'
             }
          },
+         isDestroyed: false,
+         reconnectTimer: null
       }
    },
 

@@ -12,7 +12,11 @@
          </w-button>
       </div>
       <div class="messages">
-         <div class="message" :key="message" v-for="message in messages">
+         <div
+            class="message"
+            v-for="(message, idx) in messages"
+            :key="`${message.date || ''}-${message.user || ''}-${idx}`"
+         >
             <span :style="{ color: message.color, fontWeight: '600' }">
                {{ message.user }}
                <i style="color: #909090; font-size: 10px; font-weight: 500">{{ message.date }}</i>
@@ -22,22 +26,23 @@
             </p>
          </div>
       </div>
-      <div class="question" v-if="question.show">
+      <div class="question" v-if="question.show && question.form">
          <span style="color: #F4F4F4; font-size: 14px">Question : {{ question.form.question }}</span>
          <div style="min-height: calc(100% - 15px); width: 100%;">
             <w-checkboxes
                v-if="canAnswer"
                v-model="quizReponse"
-               :items="question.form.answer.map(e => {
-                  return {
-                     label: e.prop,
-                     value: e,
-                  }
-               })"
+               :items="(question.form.answer || []).map(e => ({ label: e.prop, value: e }))"
+            />
+            <w-alert
+               style="margin: 5px auto 5px auto; width: 90%;"
+               :warning="quizAlert.warning"
+               :success="quizAlert.success"
+               plain
+               v-if="question.form.multiple"
             >
-
-            </w-checkboxes>
-            <w-alert style="margin: 5px auto 5px auto; width: 90%;" :warning="quizAlert.warning" :success="quizAlert.success" plain v-if="question.form.multiple">{{ quizAlert.message }}</w-alert>
+               {{ quizAlert.message }}
+            </w-alert>
          </div>
       </div>
       <w-form class="input" @success="send">
@@ -45,7 +50,7 @@
             bg-color="white"
             color="grey-dark5"
             v-model="input"
-            autocomplete="off"
+            :autocomplete="false"
             :static-label="true"
             :disabled="room_id === 'DEFAULT'"
          >
@@ -56,11 +61,9 @@
 </template>
 
 <script>
-import {mapGetters} from "vuex";
+import { mapGetters } from "vuex";
 import SockJS from "sockjs-client";
 import Stomp from "stompjs";
-
-let stompClient = null;
 
 export default {
    name: "MiniChat",
@@ -87,37 +90,100 @@ export default {
             message: "Choix multiples"
          },
          canAnswer: true,
+         isDestroyed: false,
+         stompClient: null,
+         reconnectTimer: null
+      };
+   },
+
+   computed: {
+      ...mapGetters(["getUser", "getGroup"]),
+      resolvedGroupId() {
+         return this.getGroup?.groups_id ?? this.$route.params.id ?? null;
+      }
+   },
+
+   watch: {
+      room_id(newVal, oldVal) {
+         if (newVal && newVal !== oldVal && newVal !== "DEFAULT") {
+            this.disconnect();
+            this.connect();
+         }
+      },
+      resolvedGroupId(newVal, oldVal) {
+         if (newVal && newVal !== oldVal && !this.stompClient) {
+            this.connect();
+         }
       }
    },
 
    methods: {
-
       randomColor() {
          return ["#5CE8AD", "#E85CC5", "#5C8BE8", "#E8C05C", "#E85C5C"][Math.floor(Math.random() * 5)];
       },
 
-      connect() {
-         let ws = new SockJS("/ws");
-         stompClient = Stomp.over(ws);
-         // Comment the next line if you want to show websocket's logs
-         stompClient.debug = null
-
-         stompClient.connect({}, () => {
-            stompClient.subscribe(`/conversations/rooms/${this.room_id}`, (sdkEvent) => {
-               this.onMessageReceived(sdkEvent);
-            })
-         }, this.errorCallBack);
-      },
-      errorCallBack() {
-         setTimeout(() => {
-            this.connect();
+      scheduleReconnect() {
+         if (this.isDestroyed || this.reconnectTimer) return;
+         this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            if (!this.isDestroyed) {
+               this.connect();
+            }
          }, 5000);
       },
+
+      connect() {
+         const groupId = this.resolvedGroupId;
+         if (!groupId || this.isDestroyed) return;
+         if (this.stompClient && this.stompClient.connected) return;
+
+         const ws = new SockJS("/ws");
+         const client = Stomp.over(ws);
+         client.debug = null;
+         this.stompClient = client;
+
+         client.connect(
+            {},
+            () => {
+               if (this.isDestroyed || this.stompClient !== client) {
+                  try {
+                     if (client.connected) {
+                        client.disconnect(() => {});
+                     }
+                  } catch (e) {
+                     void e;
+                  }
+                  return;
+               }
+               client.subscribe(`/conversations/stream_chat/${groupId}`, (sdkEvent) => {
+                  this.onMessageReceived(sdkEvent);
+               });
+            },
+            () => {
+               if (this.stompClient === client) {
+                  this.stompClient = null;
+               }
+               this.scheduleReconnect();
+            }
+         );
+      },
+
       disconnect() {
-         if (stompClient !== null) {
-            stompClient.disconnect();
+         if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+         }
+         const client = this.stompClient;
+         this.stompClient = null;
+         try {
+            if (client && client.connected) {
+               client.disconnect(() => {});
+            }
+         } catch (e) {
+            void e;
          }
       },
+
       onMessageReceived(payload) {
          const message = JSON.parse(payload.body);
          if (message.type === "MESSAGE") {
@@ -127,18 +193,22 @@ export default {
                user: message.user,
                color: message.color
             });
-         } else {
+         } else if (message.form) {
             this.question.show = true;
             this.question.form = message.form;
             setTimeout(() => {
-               // Time to answer
                this.canAnswer = false;
-               if (this.arrayEquals(this.quizReponse.filter(e => e.need).map(e => e.id).sort((a, b) => a - b), this.question.form.answer.filter(e => e.need).map(e => e.id).sort((a, b) => a - b))) {
+               const answers = Array.isArray(this.question.form?.answer) ? this.question.form.answer : [];
+               const expected = answers.filter(e => e.need).map(e => e.id).sort((a, b) => a - b);
+               const actual = this.quizReponse.filter(e => e.need).map(e => e.id).sort((a, b) => a - b);
+               if (this.arrayEquals(actual, expected)) {
                   this.quizAlert.success = true;
+                  this.quizAlert.warning = false;
                   this.quizAlert.message = "Bonne(s) réponse(s) !";
                } else {
                   this.quizAlert.warning = true;
-                  this.quizAlert.message = "Mauvaise(s) réponse(s)"
+                  this.quizAlert.success = false;
+                  this.quizAlert.message = "Mauvaise(s) réponse(s)";
                }
                setTimeout(() => {
                   this.question.show = false;
@@ -150,46 +220,45 @@ export default {
             }, 10000);
          }
       },
+
       send() {
-         if (this.input !== "") {
-            stompClient.send(`/conversations/rooms/${this.room_id}`, {}, JSON.stringify({
-               content: this.input,
-               date: new Date().toLocaleTimeString().substring(0, 5),
-               user: this.getUser.name || "Invité",
-               color: this.color,
-               type: "MESSAGE"
-            }));
-            this.input = "";
-         }
+         if (!this.input || this.room_id === "DEFAULT") return;
+         if (!this.stompClient || !this.stompClient.connected) return;
+
+         this.stompClient.send(`/conversations/rooms/${this.room_id}`, {}, JSON.stringify({
+            content: this.input,
+            date: new Date().toLocaleTimeString().substring(0, 5),
+            user: this.getUser?.name || "Invité",
+            color: this.color,
+            type: "MESSAGE"
+         }));
+         this.input = "";
       },
+
       addQuestion(question) {
-         stompClient.send(`/conversations/rooms/${this.room_id}`, {}, JSON.stringify({
+         if (!this.stompClient || !this.stompClient.connected || this.room_id === "DEFAULT") return;
+         this.stompClient.send(`/conversations/rooms/${this.room_id}`, {}, JSON.stringify({
             form: question,
             type: "QUESTION"
          }));
       },
 
       arrayEquals(a, b) {
-         return a.length === b.length &&
-               a.every((val, index) => val === b[index]);
+         return a.length === b.length && a.every((val, index) => val === b[index]);
       }
    },
 
-   computed: {
-      ...mapGetters(['getUser'])
-   },
-
-   updated() {
-      this.connect();
-   },
    mounted() {
+      this.isDestroyed = false;
       this.color = this.randomColor();
       this.connect();
    },
+
    unmounted() {
+      this.isDestroyed = true;
       this.disconnect();
    }
-}
+};
 </script>
 
 <style scoped>

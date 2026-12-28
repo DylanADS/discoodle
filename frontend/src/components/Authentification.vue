@@ -89,8 +89,14 @@ export default {
             password: document.querySelector("input[name=passwordlog]").value,
          }).then(response => {
             if (response.data === "") {
-               if (document.querySelector(".login > div > label > input[type=checkbox]").checked)
-                  vueCookie.set("username", document.querySelector("input[name=userlog]").value, {expires: '1Y'});
+                           const username = document.querySelector("input[name=userlog]").value;
+            const rememberMe = document.querySelector(".login > div > label > input[type=checkbox]").checked;
+
+            if (rememberMe) {
+               vueCookie.set("username", username, { expires: 365, path: "/" });
+            } else {
+               vueCookie.set("username", username, { path: "/" });
+            }
 
                axios.get(`/api/users/findByUserName?username=${document.querySelector("input[name=userlog]").value}`).then(response => {
                   if (!response.data.locked) {

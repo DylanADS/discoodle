@@ -16,14 +16,15 @@ import TeacherView from "@/components/rtc/TeacherView";
 import StudentView from "@/components/rtc/StudentView";
 
 const firebaseConfig = {
-   apiKey: "AIzaSyB1nMvRom2_rglfpi02kcZ6TIgGDkmKgBU",
-   authDomain: "discoodle-rtc.firebaseapp.com",
-   projectId: "discoodle-rtc",
-   storageBucket: "discoodle-rtc.appspot.com",
-   messagingSenderId: "5609697082",
-   appId: "1:5609697082:web:e53778a4261f5a531e2a03",
-   measurementId: "G-DCH8KRF07S"
+  apiKey: "AIzaSyBqT7BqNlBg-SDcZQa3e7iqQIskRgNm-II",
+  authDomain: "discoodle.firebaseapp.com",
+  projectId: "discoodle",
+  storageBucket: "discoodle.firebasestorage.app",
+  messagingSenderId: "986127538751",
+  appId: "1:986127538751:web:7a4f1124ec0261e401368a",
+  measurementId: "G-0QYB1DS6TH"
 };
+
 
 if (!firebase.apps.length) {
    firebase.initializeApp(firebaseConfig);

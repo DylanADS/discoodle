@@ -11,7 +11,7 @@
                      <span class="headerNavbar">MENU</span>
                      <div class="links">
                         <router-link to="/accueil">
-                           <div class="navbar-icon"><img src=assets/home.png alt="Home"></div>
+                           <div class="navbar-icon"><img src="assets/home.png" alt="Home"></div>
                            <span :style="{ color: getColors.color5 }">ACCUEIL</span></router-link>
                         <router-link to="/groupes" @click="setGroup({})">
                            <div class="navbar-icon"><img src="assets/courses.png" alt="Courses"></div>
@@ -28,7 +28,7 @@
             </div>
          </div>
          <div id="content">
-            <router-view />
+            <router-view v-if="authReady" />
          </div>
       </div>
    </w-app>
@@ -41,31 +41,58 @@ import axios from "axios";
 
 export default {
    name: "App",
-   components: {
-
+   data() {
+      return {
+         authReady: false,
+      };
    },
    methods: {
-      ...mapActions(['setUser', 'setGroup']),
+      ...mapActions(["setUser", "setGroup"]),
    },
    computed: {
-      ...mapGetters(['getColors'])
+      ...mapGetters(["getColors"]),
    },
-   mounted() {
-      if (vueCookie.get("username") !== null && vueCookie.get("username") !== "") {
-         axios.get(`/api/users/findByUserName?username=${vueCookie.get("username")}`).then(response => {
-            const user = response.data;
-            if (!user.locked)
-               this.setUser(user);
-         });
+   async mounted() {
+      const username = vueCookie.get("username");
+      if (!username) {
+         this.authReady = true;
+         return;
       }
-   }
-}
+
+      try {
+         const { data: user } = await axios.get(
+            `/api/users/findByUserName?username=${encodeURIComponent(username)}`,
+            { withCredentials: true }
+         );
+         if (user && !user.locked) {
+            this.setUser(user);
+         } else {
+            this.setUser(null);
+         }
+      } catch (err) {
+         if (err?.response?.status === 401 || err?.response?.status === 403) {
+            vueCookie.delete("username");
+            this.setUser(null);
+         }
+      } finally {
+         this.authReady = true;
+      }
+   },
+};
 </script>
+
+<style>
+html, body, #app, .w-app {
+   height: 100%;
+   margin: 0;
+}
+</style>
 
 <style scoped>
 #root {
    height: 100vh;
-   width: 100vw;
+   width: 100%;
+   box-sizing: border-box;
 
    display: flex;
    flex-direction: row;
@@ -76,10 +103,11 @@ export default {
 }
 
 #nav {
-   width: 20%;
+   flex: 0 0 20%;
    min-width: 220px;
    max-width: 300px;
    height: 100%;
+   box-sizing: border-box;
 }
 
 .discoodle-title {
@@ -250,10 +278,11 @@ label[for="switch"]:after {
 
 
 #content {
-   max-width: calc(100% - 220px);
-   width: 80%;
-   min-width: calc(100% - 300px);
+   flex: 1 1 auto;
+   min-width: 0;
    height: 100%;
+   box-sizing: border-box;
+   overflow: hidden;
 }
 
 </style>

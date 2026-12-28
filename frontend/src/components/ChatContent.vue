@@ -543,6 +543,7 @@ button {
    height: calc(100% - 180px);
    width: 95%;
    align-self: center;
+   color: #F4F4F4;
 
    display: flex;
    flex-direction: column-reverse;

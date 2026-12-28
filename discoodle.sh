@@ -20,6 +20,9 @@ if [ $# == 2 ] || [ $# == 1 ]; then
       exit
     fi
   fi
+  set -a
+  [ -f .env ] && source .env
+  set +a
   cd api
   mvn spring-boot:run &
   sleep 15

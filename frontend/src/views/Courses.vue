@@ -1,103 +1,146 @@
 <template>
-   <div class="Courses" v-if="!(JSON.stringify(getUser) === JSON.stringify({}))">
-      <div>
-         <div class="router">
-            <div>
-               <router-link :key="group.groups_id" v-for="group in groups"
-                            @click="setGroup(group)" :to="group.type === 'SUBJECTS' ? `/groupes/subject/${group.groups_id}/accueil` : `/groupes/subject/${group.groups_id}/discussion`">
-                  <div class="group">
-                     {{ group.description }}
-                  </div>
-               </router-link>
+   <div class="Courses-wrapper">
+      <div class="Courses" v-if="hasUser">
+         <div>
+            <div class="router">
+               <div>
+                  <router-link
+                     v-for="(group, idx) in groups"
+                     :key="group.groups_id ?? idx"
+                     @click="setGroup(group)"
+                     :to="group.type === 'SUBJECTS'
+                        ? `/groupes/subject/${group.groups_id}/accueil`
+                        : `/groupes/subject/${group.groups_id}/discussion`"
+                  >
+                     <div class="group">
+                        {{ group.description }}
+                     </div>
+                  </router-link>
+               </div>
+               <JoinGroup v-if="joinGroup" @close="joinGroup = false" @user-entry="addInGroups" />
+               <button class="addGroup" @click="joinGroup = true">+</button>
             </div>
-            <JoinGroup v-if="joinGroup" @close="joinGroup = false" @user-entry="addInGroups"/>
-            <button class="addGroup" @click="joinGroup = true">
-               +
-            </button>
          </div>
+         <router-view :key="$route.fullPath" @groupAdded="pushInGroups($event)" />
       </div>
-      <router-view @groupAdded="pushInGroups($event);" />
+      <Account v-else @logSuccess="onLoginSuccess" />
    </div>
-   <Account @logSuccess="getRooms(getUser.role)" v-else/>
-
-
 </template>
-
 <script>
 import Account from "@/views/Account";
-import {mapActions, mapGetters} from "vuex";
+import { mapActions, mapGetters } from "vuex";
 import axios from "axios";
 import JoinGroup from "@/components/groups/JoinGroup";
 
 export default {
    name: "Courses",
-   components: {JoinGroup, Account},
+   components: { JoinGroup, Account },
    computed: {
-      ...mapGetters(['getUser'])
+      ...mapGetters(["getUser"]),
+      hasUser() {
+         return Boolean(this.getUser && this.getUser.id != null);
+      }
    },
    data() {
       return {
          groups: [],
          joinGroup: false
+      };
+   },
+   watch: {
+      getUser: {
+         immediate: true,
+         handler(user) {
+            if (user && user.id != null && Array.isArray(this.groups) && this.groups.length === 0) {
+               this.getRooms(user.role);
+            }
+         }
+      },
+      groups: {
+         handler(newVal) {
+            if (!Array.isArray(newVal)) {
+               this.groups = [];
+            }
+         }
       }
    },
    methods: {
-      getRooms(role) {
-         if (role === "STUDENT") {
-            axios.get(`/api/users/seeAllSubjects?user_id=${this.getUser.id}`).then(response => {
-               this.groups = response.data;
-            })
-         } else {
-            axios.get(`/api/users/seeAllGroups?user_id=${this.getUser.id}`).then(response => {
-               this.groups = response.data;
-            })
+      ...mapActions(["setGroup"]),
+      onLoginSuccess() {
+         if (this.getUser?.role) {
+            this.getRooms(this.getUser.role);
          }
       },
-      ...mapActions(['setGroup']),
-      create(event) {
-         if ((event.type === 'keydown' && event.keyCode === 13) || event.type === 'click') {
-            console.log(event);
+      async getRooms(role) {
+         const userId = this.getUser?.id;
+         if (userId == null) return;
+
+         const url = role === "STUDENT"
+            ? `/api/users/seeAllSubjects?user_id=${userId}`
+            : `/api/users/seeAllGroups?user_id=${userId}`;
+
+         try {
+            const { data } = await axios.get(url);
+            this.groups = Array.isArray(data) ? data : [];
+         } catch (err) {
+            console.warn("[Courses] getRooms:", err?.response?.status || err);
+            this.groups = [];
          }
       },
-      addInGroups(group) {
-         if (!Number(group.id))
-            return
-         if (!this.groups.map(elt => elt.groups_id).includes(Number(group.id))) {
-            axios.post(`/api/groups/addNewMemberInGroup?group_id=${group.id}&user_id=${this.getUser.id}&token=${group.token}`
-            ).then(response => {
-               this.groups.push(response.data);
-            });
+      async addInGroups(group) {
+         const userId = this.getUser?.id;
+         if (!userId || !Number(group?.id)) return;
+         if (!Array.isArray(this.groups)) this.groups = [];
+         if (this.groups.some((elt) => elt.groups_id === Number(group.id))) return;
+
+         try {
+            const { data } = await axios.post(
+               `/api/groups/addNewMemberInGroup?group_id=${group.id}&user_id=${userId}&token=${group.token}`
+            );
+            if (data) this.groups.push(data);
+         } catch (err) {
+            console.warn("[Courses] addInGroups:", err?.response?.status || err);
          }
       },
       pushInGroups(group) {
-         this.groups.push(group);
+         if (!Array.isArray(this.groups)) this.groups = [];
+         if (group) this.groups.push(group);
       }
    },
    mounted() {
-      if (!(JSON.stringify(this.getUser) === JSON.stringify({}))) {
+      if (this.hasUser && this.groups.length === 0) {
          this.getRooms(this.getUser.role);
       }
    }
-}
+};
 </script>
 
 <style scoped>
+.Courses-wrapper {
+   width: 100%;
+   height: 100%;
+   box-sizing: border-box;
+}
+
 .Courses {
    position: relative;
    width: 100%;
    height: 100%;
+   min-height: 0;
 
    display: flex;
    flex-direction: row;
-   align-items: flex-start;
+   align-items: stretch;
    justify-content: flex-start;
 }
 
 .router {
    position: relative;
    width: 150px;
-   height: 100vh;
+   height: 100%;
    padding: 50px;
+   box-sizing: border-box;
+   flex-shrink: 0;
 
    overflow-y: auto;
 

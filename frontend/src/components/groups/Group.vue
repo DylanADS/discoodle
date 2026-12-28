@@ -25,8 +25,11 @@ export default {
 
 <style scoped>
 .Group {
-   width: calc(100% - 150px);
+   flex: 1;
+   min-width: 0;
+   width: 100%;
    height: 100%;
+   box-sizing: border-box;
 
    overflow-y: auto;
    overflow-x: hidden;
@@ -35,6 +38,4 @@ export default {
    align-items: center;
    justify-content: flex-start;
 }
-
-
 </style>

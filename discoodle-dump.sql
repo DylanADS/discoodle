@@ -539,7 +539,7 @@ CREATE TABLE `users` (
 
 LOCK TABLES `users` WRITE;
 /*!40000 ALTER TABLE `users` DISABLE KEYS */;
-INSERT INTO `users` (`user_id`, `enabled`, `last_name`, `link_to_avatar`, `locked`, `mail`, `name`, `password`, `role`, `username`) VALUES (1,0,'FOULON',NULL,0,'foulon.sarah7@gmail.com','Sarah','$2a$10$RZHKkZJAsl1ilugICA/F4.Vw8kgY/2.J1RMtqujabzl9u3Nu2Dxye','STUDENT','sarahfln'),(3,0,'ADMIN',NULL,0,'admin.discoodle@gmail.com','Admin','$2a$10$/3ExJjkeindgP.vt2eBHueih6lkbGrTEDj4ggfsewu2hn8lJVf68W','ADMIN','admin'),(9,0,'SOMON',NULL,0,'bastian.somon@gmail.com','Bastian','$2a$10$fTAkBZ2TdbPuP3GseBES/ejPJ68LjrlcvK6AIvLnHJplCAmQ2WDC6','STUDENT','bastiansmn'),(11,0,'DEGORE',NULL,0,'aldric.degore@gmail.com','Aldric','$2a$10$ZsSwqfHDySWnPVzkpAI60ugfR0AnIm4m1cH3s9uo8/DQ119GECRPm','TEACHER','aldric_degore');
+INSERT INTO `users` (`user_id`, `enabled`, `last_name`, `link_to_avatar`, `locked`, `mail`, `name`, `password`, `role`, `username`) VALUES (1,0,'ADS',NULL,0,'01051999da@gmail.com','Dylan','$2a$10$4NbhrE/Yi/.hOdztHGv/o.vqbEag4V802WjQv7ekn5r1ljn1UkHM.','STUDENT','DylanADS'),(3,0,'ADMIN',NULL,0,'dylan_alexandre@outlook.fr','Admin','$2a$10$4NbhrE/Yi/.hOdztHGv/o.vqbEag4V802WjQv7ekn5r1ljn1UkHM.','ADMIN','admin'),(9,0,'SOMON',NULL,0,'bastian.somon@gmail.com','Bastian','$2a$10$4NbhrE/Yi/.hOdztHGv/o.vqbEag4V802WjQv7ekn5r1ljn1UkHM.','STUDENT','bastiansmn'),(11,0,'Professeur',NULL,0,'dadspersonnel@gmail.com','Monsieur','$2a$10$4NbhrE/Yi/.hOdztHGv/o.vqbEag4V802WjQv7ekn5r1ljn1UkHM.','TEACHER','Professeur');
 /*!40000 ALTER TABLE `users` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

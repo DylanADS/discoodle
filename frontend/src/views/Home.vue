@@ -44,38 +44,46 @@ export default {
          ],
          fullscreenPost: undefined,
          rssFeed: [
-            "https://www.letudiant.fr/rss/metiers.html",
-            "https://www.letudiant.fr/rss.html",
-            "https://jobs-stages.letudiant.fr/stages-etudiants/rss.xml",
-            "https://jobs-stages.letudiant.fr/jobs-etudiants/rss.xml"
+            "https://api.rss2json.com/v1/api.json?rss_url=https://www.letudiant.fr/rss.xml"
          ],
          fromPost: 0,
          toPost: 20,
       }
    },
-   mounted() {
-      this.rssFeed.forEach(elt => {
-         axios.get(elt).then(response => {
-            const content = new DOMParser().parseFromString(response.data, "text/xml");
-            const items = content.getElementsByTagName("item");
-            items.forEach(elt => {
-               const childs = elt.children;
-               if (childs[0]?.tagName === "title" && childs[1]?.tagName === "link" && childs[2]?.tagName === "description" && childs[4]?.tagName === "pubDate") {
-                  let temp = {
-                     title: childs[0].innerHTML.replace("<![CDATA[", "").replace("]]>", ""),
-                     link: childs[1].innerHTML.replace("<![CDATA[", "").replace("]]>", ""),
-                     description: childs[2].innerHTML.replace("<![CDATA[", "").replace("]]>", ""),
-                     type: "RSS",
-                     user: content.querySelector("channel > title").innerHTML,
-                     pubDate: new Date(Date.parse(childs[4].textContent))
-                  }
-                  if (temp.pubDate.getFullYear() > new Date().getFullYear() - 1)
-                     this.posts.push(temp);
-               }
+   async mounted() {
+   const minYear = new Date().getFullYear() - 1;
+
+   for (const url of this.rssFeed) {
+      try {
+         const { data } = await axios.get(url);
+         if (data.status !== "ok" || !Array.isArray(data.items)) {
+            console.warn("[Home] Flux invalide :", url, data);
+            continue;
+         }
+
+         const channelTitle = data.feed?.title || "L'Étudiant";
+
+         for (const item of data.items) {
+            const pubDate = item.pubDate ? new Date(item.pubDate) : null;
+            if (!item.title || !item.link) continue;
+            if (pubDate && !Number.isNaN(pubDate.getTime()) && pubDate.getFullYear() < minYear) {
+               continue;
+            }
+
+            this.posts.push({
+               title: item.title,
+               link: item.link,
+               description: item.description || "",
+               type: "RSS",
+               user: channelTitle,
+               pubDate
             });
-         });
-      });
-   },
+         }
+      } catch (err) {
+         console.warn("[Home] Erreur RSS :", url, err?.message || err);
+      }
+   }
+},
    methods: {
       rand(max) {
          return Math.floor(Math.random() * Math.floor(max));

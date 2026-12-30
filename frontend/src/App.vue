@@ -55,6 +55,7 @@ export default {
    async mounted() {
       const username = vueCookie.get("username");
       if (!username) {
+         this.setUser({});
          this.authReady = true;
          return;
       }
@@ -67,12 +68,12 @@ export default {
          if (user && !user.locked) {
             this.setUser(user);
          } else {
-            this.setUser(null);
+            this.setUser({});
          }
       } catch (err) {
          if (err?.response?.status === 401 || err?.response?.status === 403) {
-            vueCookie.delete("username");
-            this.setUser(null);
+            vueCookie.delete("username", { path: "/" });
+            this.setUser({});
          }
       } finally {
          this.authReady = true;

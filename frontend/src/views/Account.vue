@@ -6,18 +6,32 @@
             <div class="container-content">
                <div class="logo-and-text top-part">
                   <label class="logo">
-                     <input ref="uploadImage" type="file" style="width: 0; height: 0;" @change="imageUpload()"
-                            v-if="getUser.link_to_avatar === null">
-                     <span style="font-size: 55px; font-weight: 600; color: #F4F4F4"
-                           v-if="getUser.link_to_avatar === null">{{ getUser.name.charAt(0).toUpperCase() }}</span>
+                     <input
+                           ref="uploadImage"
+                           type="file"
+                           style="width: 0; height: 0;"
+                           @change="imageUpload()"
+                           v-if="!hasAvatar"
+                     >
+                     <span
+                           style="font-size: 55px; font-weight: 600; color: #F4F4F4"
+                           v-if="!hasAvatar"
+                     >
+                        {{ getUser.name?.charAt(0).toUpperCase() || '?' }}
+                     </span>
                      <img :src="getUser.link_to_avatar" alt="" v-else class="custom-image avatar">
-                     <span class="upload-image" @click="removeLinkToAvatar"
-                           :style="getUser.link_to_avatar === null ? { backgroundColor: '#F4F4F4' } : { backgroundColor: 'rgba(232, 92, 92, 0.8)', color: '#F4F4F4 !important' }">
-                        {{ getUser.link_to_avatar === null ? "+" : "x" }}
+                     <span
+                           class="upload-image"
+                           @click="removeLinkToAvatar"
+                           :style="!hasAvatar
+                              ? { backgroundColor: '#F4F4F4', color: '#2d2d2d' }
+                              : { backgroundColor: 'rgba(232, 92, 92, 0.8)', color: '#F4F4F4' }"
+                     >
+                        {{ !hasAvatar ? "+" : "x" }}
                      </span>
                   </label>
                   <span style="font-size: 30px; font-weight: 600; color: #F4F4F4">
-                     {{ getUser.name }} {{ getUser.last_name.toUpperCase() }}
+                     {{ getUser.name || '' }} {{ (getUser.last_name || '').toUpperCase() }}
                   </span>
                </div>
                <span class="separator"></span>
@@ -41,54 +55,59 @@
          <div class="container cursus">
             <span>Scolarité :</span>
             <div class="container-content">
-
-
                <div class="select-groups" v-if="!alreadyRegistered">
-                  <SelectGroup @selected="showGroup" :groups="establishments.map(elt => {
-                     return {
-                        label: elt.name,
-                        value: elt
-                     }
-                  })" :placeholder="typeTranslation['ESTABLISHMENT']" :index="0"/>
+                  <SelectGroup
+                        @selected="showGroup"
+                        :groups="establishments.map(elt => ({ label: elt.name, value: elt }))"
+                        :placeholder="typeTranslation['ESTABLISHMENT']"
+                        :index="0"
+                  />
 
-                  <SelectGroup @selected="showGroup" :key="elt.index" v-for="elt in groups" :groups="elt.childs.filter(item => (
-                        allowedTypes.includes(item.type)
-                  )).map(e => {
-                     return {
-                        label: e.name,
-                        value: e
-                     }
-                  })" :placeholder="typeTranslation[elt.childs[0]?.type]" :index="elt.index+1"/>
+                  <SelectGroup
+                        @selected="showGroup"
+                        :key="elt.index"
+                        v-for="elt in groups"
+                        :groups="elt.childs
+                           .filter(item => allowedTypes.includes(item.type))
+                           .map(e => ({ label: e.name, value: e }))"
+                        :placeholder="typeTranslation[elt.childs[0]?.type]"
+                        :index="elt.index + 1"
+                  />
                </div>
 
                <div class="select-groups" v-else>
                   <div :key="elt.index" v-for="elt in groups" class="selected">
-                     <span>Votre {{ typeTranslation[elt.group.type].toLowerCase() }} :</span>
+                     <span>Votre {{ typeTranslation[elt.group.type]?.toLowerCase() }} :</span>
                      <div>
                         {{ elt.group.name }}
                      </div>
                   </div>
                </div>
 
-
                <div class="submit-delete">
                   <w-button class="ma1" bg-color="error" lg @click="confirmCancel.show = true">
                      Effacer
                   </w-button>
-                  <w-button class="ma1" bg-color="success" lg @click="confirmRegister.show = true"
-                            :disabled="alreadyRegistered">
+                  <w-button
+                        class="ma1"
+                        bg-color="success"
+                        lg
+                        @click="confirmRegister.show = true"
+                        :disabled="alreadyRegistered"
+                  >
                      Mettre à jour !
                   </w-button>
                </div>
 
-               <JoinGroup v-if="showJoinGroup"
-                          :name="groupSelected.group.name"
-                          :id="groupSelected.group.groups_id"
-                          :readonly="true"
-                          @user-entry="checkEntry"
-                          @close="disableGroup"
-                          persistent
-                          @cancel="removeLast"
+               <JoinGroup
+                     v-if="showJoinGroup && groupSelected?.group"
+                     :name="groupSelected.group.name"
+                     :id="groupSelected.group.groups_id"
+                     :readonly="true"
+                     @user-entry="checkEntry"
+                     @close="disableGroup"
+                     persistent
+                     @cancel="removeLast"
                />
             </div>
          </div>
@@ -116,17 +135,17 @@
                         v-else
                         success
                         :bg-color="{
-                              'ACCEPTEE': 'success',
-                              'COURS': 'warning',
-                              'REFUSEE': 'error'
-                           }[requests.teacher.request.status]"
+                           ACCEPTEE: 'success',
+                           COURS: 'warning',
+                           REFUSEE: 'error'
+                        }[requests.teacher.request.status]"
                         style="width: 70%; height: 70px; display: flex; align-items: center; justify-content: center"
                   >
                      Votre demande {{
                         {
-                           "ACCEPTEE": "a été accpetée",
-                           "COURS": "est toujours en cours",
-                           "REFUSEE": "a été refusée"
+                           ACCEPTEE: 'a été acceptée',
+                           COURS: 'est toujours en cours',
+                           REFUSEE: 'a été refusée'
                         }[requests.teacher.request.status]
                      }}
                   </w-card>
@@ -145,11 +164,12 @@
 
                <div class="pending-requests">
                   <span v-if="requests.establishments.list.length === 0">Aucune requête en cours</span>
-                  <div :key="req" v-for="req in requests.establishments.list" :class="req.status === 'ACCEPTEE' ? 'req green' : 'req'">
-                     {{ req.name }} | {{ {
-                              "ESTABLISHMENT": "Etablissement",
-                              "FACULTY": "Université"
-                           }[req.type] }}
+                  <div
+                        :key="req.id || req.name"
+                        v-for="req in requests.establishments.list"
+                        :class="req.status === 'ACCEPTEE' ? 'req green' : 'req'"
+                  >
+                     {{ req.name }} | {{ { ESTABLISHMENT: 'Etablissement', FACULTY: 'Université' }[req.type] }}
                   </div>
                </div>
 
@@ -159,13 +179,8 @@
                      title="Demander un établissement"
                      color="grey-dark4"
                >
-                  <div
-                        style="width: 100%; min-height: 150px;"
-                  >
-                     <w-form
-                           class="establishment-form"
-                           @success="askEstablishment"
-                     >
+                  <div style="width: 100%; min-height: 150px;">
+                     <w-form class="establishment-form" @success="askEstablishment">
                         <w-input
                               :validators="[requests.establishments.dialog.form.required]"
                               v-model="requests.establishments.dialog.form.value.name"
@@ -178,18 +193,15 @@
                         >
                            Initiales de l'établissement
                         </w-input>
-
                         <w-select
-                         :items="[
-                               { label: 'Etablissement', value: 'ESTABLISHMENT' },
-                               { label: 'Université', value: 'FACULTY' }
-                         ]"
-                         v-model="requests.establishments.dialog.form.value.type"
-
+                              :items="[
+                                 { label: 'Etablissement', value: 'ESTABLISHMENT' },
+                                 { label: 'Université', value: 'FACULTY' }
+                              ]"
+                              v-model="requests.establishments.dialog.form.value.type"
                         >
                            Type d'établissement
                         </w-select>
-
                         <w-button
                               type="submit"
                               @click="requests.establishments.dialog.show = false;"
@@ -205,28 +217,24 @@
       </div>
    </div>
    <div style="width: 100%; height: 100%;" v-else>
-      <Authentication @logSuccess="isAuthentificated = true; updateEstablishment(); $emit('logSuccess');"/>
+      <Authentication @logSuccess="updateEstablishment(); $emit('logSuccess');"/>
    </div>
 
    <w-dialog
          v-model="confirmRegister.show"
          title="Êtes-vous sûr(e) de vouloir vous inscrire dans ces groupes ?"
          persistent
-         :width="550">
+         :width="550"
+   >
       Vous pourrez à tout moment changer cette inscription, mais il faudra vous munir des clés de connection fournies
       par votre établissement.
 
       <template #actions>
          <div class="spacer"/>
-         <w-button
-               class="mr2"
-               @click="confirmRegister.show = false"
-               bg-color="error">
+         <w-button class="mr2" @click="confirmRegister.show = false" bg-color="error">
             Je modifie ce que j'ai choisi.
          </w-button>
-         <w-button
-               @click="registerInGroups(false)"
-               bg-color="success">
+         <w-button @click="registerInGroups(false)" bg-color="success">
             Je m'inscris !
          </w-button>
       </template>
@@ -235,7 +243,8 @@
    <w-dialog
          v-model="confirmCancel.show"
          title="Êtes-vous sûr(e) de vouloir vous effacer l'inscription ?"
-         :width="550">
+         :width="550"
+   >
       <w-alert bg-color="warning" color="white">
          N'oubliez pas de cliquer sur mettre à jour si vous souhaitez effacer les groupes.
       </w-alert>
@@ -245,9 +254,7 @@
 
       <template #actions>
          <div class="spacer"/>
-         <w-button
-               @click="resetSelects(true, true); confirmCancel.show = false;"
-               bg-color="success">
+         <w-button @click="resetSelects(true, true); confirmCancel.show = false;" bg-color="success">
             J'efface les groupes selectionnés.
          </w-button>
       </template>
@@ -257,7 +264,6 @@
          v-if="!fullRegister"
          persistent
          :width="300"
-
          style="padding: 10px;"
    >
       De nouveaux groupes sont disponibles pour votre cursus.
@@ -265,9 +271,7 @@
 
       <template #actions>
          <div class="spacer"/>
-         <w-button
-               @click="registerInGroups(true); fullRegister = true;"
-               bg-color="success">
+         <w-button @click="registerInGroups(true); fullRegister = true;" bg-color="success">
             Mettre à jour !
          </w-button>
       </template>
@@ -292,7 +296,14 @@ export default {
       Authentication
    },
    computed: {
-      ...mapGetters(['getUser'])
+      ...mapGetters(['getUser']),
+      isAuthentificated() {
+         const u = this.getUser;
+         return Boolean(u && typeof u === 'object' && Object.keys(u).length > 0 && u.id);
+      },
+      hasAvatar() {
+         return Boolean(this.getUser?.link_to_avatar);
+      }
    },
    methods: {
       imageUpload() {
@@ -471,7 +482,6 @@ export default {
    },
    data() {
       return {
-         isAuthentificated: false,
          groups: [],
          establishments: [],
          typeTranslation: {
@@ -528,7 +538,6 @@ export default {
       }
    },
    mounted() {
-      this.isAuthentificated = (JSON.stringify(this.getUser) !== JSON.stringify({}));
       if (this.isAuthentificated) {
          axios.get(`/api/users/findByUserName?username=${this.getUser.username}`).then(response => {
             this.setUser(response.data);
@@ -581,8 +590,9 @@ export default {
          });
 
          axios.get(`/api/TeacherRequest/getTeacherRequestOfUser?user_id=${this.getUser.id}`).then(response => {
-            if (response.data?.status === 'ACCEPTEE')
-               this.getUser.role = "TEACHER";
+            if (response.data?.status === 'ACCEPTEE' && this.getUser?.id) {
+               this.setUser({ ...this.getUser, role: "TEACHER" });
+            }
             if (response.data) {
                this.requests.teacher.request = response.data;
                this.requests.teacher.requestState = response.data.status === "COURS" || response.data.status === "ACCEPTEE";

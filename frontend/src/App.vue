@@ -141,6 +141,7 @@ html, body, #app, .w-app {
    margin-top: 20px;
    margin-left: 15px;
    width: 100%;
+   box-sizing: border-box;
 }
 
 .navbar-content-box > div > * {
@@ -148,6 +149,8 @@ html, body, #app, .w-app {
 }
 
 .navbar-content-box > div {
+   display: flex;
+   flex-direction: column;
    margin-bottom: 40px;
 }
 

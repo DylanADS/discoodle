@@ -127,8 +127,21 @@ export default {
       Message,
    },
    computed: {
-      ...mapGetters(['getCurrentConv', 'getUser', 'getFriends', 'getGroup'])
-   },
+   ...mapGetters(['getCurrentConv', 'getUser', 'getFriends', 'getGroup']),
+         resolvedRoomId() {
+            const candidates = [
+               this.$route?.params?.room_id,
+               this.$route?.params?.roomId,
+               this.$route?.params?.id,
+               this.$route?.params?.convId,
+               this.getCurrentConv
+            ];
+            const found = candidates.find(
+               val => val !== undefined && val !== null && String(val).trim() !== '' && val !== 'undefined'
+            );
+            return found ? String(found) : '';
+         }
+      },
 
    data() {
       return {
@@ -155,20 +168,28 @@ export default {
 
    methods: {
       connect() {
+         const roomId = this.resolvedRoomId;
+         if (!roomId) return;
+
          let ws = new SockJS("/ws");
          stompClient = Stomp.over(ws);
          // Comment the next line if you want to show websocket's logs
-         stompClient.debug = null
+         stompClient.debug = null;
 
          stompClient.connect({}, () => {
-            stompClient.subscribe(`/conversations/rooms/${this.getCurrentConv}`, (sdkEvent) => {
+            stompClient.subscribe(`/conversations/rooms/${roomId}`, (sdkEvent) => {
                this.onMessageReceived(sdkEvent);
-            })
+            });
          }, this.errorCallBack);
       },
       disconnect() {
          if (stompClient !== null) {
-            stompClient.disconnect();
+            try {
+               stompClient.disconnect();
+            } catch (_) {
+               // ignore disconnect errors
+            }
+            stompClient = null;
          }
       },
       errorCallBack() {
@@ -245,25 +266,29 @@ export default {
          }
       },
       send() {
-         let messageContent = document.querySelector(".conv-input > div > input");
+         const roomId = this.resolvedRoomId;
+         const messageContent = document.querySelector(".conv-input > div > input");
+         if (!roomId || !messageContent || !stompClient) return;
 
-         if (messageContent && stompClient) {
-            axios.post(`/api/messages/sendMessage?room_uuid=${this.getCurrentConv}`, {
-               conv_uuid: this.getCurrentConv,
-               content: messageContent.value,
-               sender: this.getUser.username,
-               message_date: Date.now()
-            }).then(response => {
-               this.messages.unshift(response.data);
-               stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify(response.data))
-               messageContent.value = "";
-            });
-         }
+         axios.post(`/api/messages/sendMessage?room_uuid=${encodeURIComponent(roomId)}`, {
+            conv_uuid: roomId,
+            content: messageContent.value,
+            sender: this.getUser?.username,
+            message_date: Date.now()
+         }).then(response => {
+            this.messages.unshift(response.data);
+            stompClient.send(`/conversations/rooms/${roomId}`, {}, JSON.stringify(response.data));
+            messageContent.value = "";
+         }).catch(() => {});
       },
       writing() {
-         if (!this.writers.includes(this.getUser.username)) {
-            stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify({
-               sender: this.getUser.username,
+         const roomId = this.resolvedRoomId;
+         const username = this.getUser?.username;
+         if (!roomId || !username || !stompClient?.connected) return;
+
+         if (!this.writers.includes(username)) {
+            stompClient.send(`/conversations/rooms/${roomId}`, {}, JSON.stringify({
+               sender: username,
                type: "WRITING"
             }));
          }
@@ -271,76 +296,120 @@ export default {
 
 
       promoteAdmin(user_id) {
-         axios.put(`/api/rooms/changeAdmin?room_id=${this.getCurrentConv}&admin=${user_id}`)
-         stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify({
-            user_id: user_id,
-            type: "CHANGE_ADMIN"
-         }));
+         const roomId = this.resolvedRoomId;
+         if (!roomId || !user_id) return;
+
+         axios.put(`/api/rooms/changeAdmin?room_id=${encodeURIComponent(roomId)}&admin=${encodeURIComponent(user_id)}`)
+            .catch(() => {});
+
+         if (stompClient?.connected) {
+            stompClient.send(`/conversations/rooms/${roomId}`, {}, JSON.stringify({
+               user_id: user_id,
+               type: "CHANGE_ADMIN"
+            }));
+         }
       },
       unpinMessage(messageID) {
-         axios.put(`/api/messages/unpinMessage?message_id=${messageID}`).then(() => {
-            let c = 0;
-            this.pinned.forEach(elt => {
-               if (elt.message_id === messageID)
-                  this.pinned.splice(c, 1);
-               c++;
+         const roomId = this.resolvedRoomId;
+         if (!roomId || !messageID) return;
+
+         axios.put(`/api/messages/unpinMessage?message_id=${encodeURIComponent(messageID)}`)
+            .then(() => {
+               this.pinned = this.pinned.filter(elt => elt.message_id !== messageID);
+               if (stompClient?.connected) {
+                  stompClient.send(`/conversations/rooms/${encodeURIComponent(roomId)}`, {}, JSON.stringify({
+                     message_id: messageID,
+                     type: "UNPINNED"
+                  }));
+               }
             })
-            stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify({
-               message_id: messageID,
-               type: "UNPINNED"
-            }));
-         })
+            .catch(() => {});
       },
       pinnedMessage(messageID) {
+         const roomId = this.resolvedRoomId;
+         if (!roomId || !messageID) return;
+
          this.messages.forEach(elt => {
-            if (elt.message_id === messageID && !this.pinned.includes(elt)) {
-               stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify({
-                  message_id: messageID,
-                  type: "PINNED"
-               }));
+            const alreadyPinned = this.pinned.some(p => p.message_id === elt.message_id);
+            if (elt.message_id === messageID && !alreadyPinned) {
+               if (stompClient?.connected) {
+                  stompClient.send(`/conversations/rooms/${encodeURIComponent(roomId)}`, {}, JSON.stringify({
+                     message_id: messageID,
+                     type: "PINNED"
+                  }));
+               }
                this.pinned.push(elt);
             }
-         })
+         });
       },
       deletedMessage(messageID) {
-         stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify({
-            message_id: messageID,
-            type: "DELETED"
-         }));
+         const roomId = this.resolvedRoomId;
+         if (!roomId || !messageID) return;
+
+         if (stompClient?.connected) {
+            stompClient.send(`/conversations/rooms/${encodeURIComponent(roomId)}`, {}, JSON.stringify({
+               message_id: messageID,
+               type: "DELETED"
+            }));
+         }
       },
       editedMessage(messageID, content) {
-         stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify({
-            message_id: messageID,
-            content: content,
-            type: "EDITED"
-         }));
+         const roomId = this.resolvedRoomId;
+         if (!roomId || !messageID || !content) return;
+
+         if (stompClient?.connected) {
+            stompClient.send(`/conversations/rooms/${encodeURIComponent(roomId)}`, {}, JSON.stringify({
+               message_id: messageID,
+               content: content,
+               type: "EDITED"
+            }));
+         }
       },
       async addUsers(users) {
+         const roomId = this.resolvedRoomId;
+         if (!roomId || !Array.isArray(users) || users.length === 0) return;
+
          for (const user of users) {
             if (this.containUsername(user)) {
-               await axios.get(`/api/users/findByUserName?username=${user}`).then(response => {
-                  axios.post(`/api/rooms/addNewMember?room_id=${this.getCurrentConv}&user_id=${response.data.id}`)
-               })
+               try {
+                  const response = await axios.get(`/api/users/findByUserName?username=${encodeURIComponent(user)}`);
+                  await axios.post(`/api/rooms/addNewMember?room_id=${encodeURIComponent(roomId)}&user_id=${encodeURIComponent(response.data.id)}`);
+               } catch (_) {
+                  // ignore error per user
+               }
             }
          }
-         stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify({
-            users: users,
-            type: "USERS_ADDED"
-         }));
+
+         if (stompClient?.connected) {
+            stompClient.send(`/conversations/rooms/${encodeURIComponent(roomId)}`, {}, JSON.stringify({
+               users: users,
+               type: "USERS_ADDED"
+            }));
+         }
       },
       removerUser(user_id) {
-         axios.delete(`/api/rooms/removeMember?room_id=${this.getCurrentConv}&user_id=${user_id}`)
-         stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify({
-            user_id: user_id,
-            type: "USER_REMOVED"
-         }));
+         const roomId = this.resolvedRoomId;
+         if (!roomId || !user_id) return;
+
+         axios.delete(`/api/rooms/removeMember?room_id=${encodeURIComponent(roomId)}&user_id=${encodeURIComponent(user_id)}`)
+            .catch(() => {});
+
+         if (stompClient?.connected) {
+            stompClient.send(`/conversations/rooms/${encodeURIComponent(roomId)}`, {}, JSON.stringify({
+               user_id: user_id,
+               type: "USER_REMOVED"
+            }));
+         }
       },
       uploadImage() {
-         let file = this.$refs.uploadImage.files[0];
-         let temp = new FormData();
+         const roomId = this.resolvedRoomId;
+         const file = this.$refs.uploadImage?.files?.[0];
+         if (!roomId || !file) return;
+
+         const temp = new FormData();
          temp.append("file", file);
          axios({
-            url: `/api/uploadfile/uploadImageInChat?room_id=${this.getCurrentConv}`,
+            url: `/api/uploadfile/uploadImageInChat?room_id=${encodeURIComponent(roomId)}`,
             method: 'POST',
             data: temp,
             headers: {
@@ -348,18 +417,23 @@ export default {
                'Content-type': 'multipart/form-data'
             }
          }).then(response => {
-            if (response.data !== "L'extension n'est pas un fichier jpg ou png, il ne peut donc pas être upload" && response.data !== "Erreur lors du téléchargement de l'image !") {
-               axios.post(`/api/messages/sendMessage?room_uuid=${this.getCurrentConv}`, {
-                  conv_uuid: this.getCurrentConv,
-                  content: `![${"Image de " + this.getUser.username}](${response.data})`,
-                  sender: this.getUser.username,
+            if (
+               response.data !== "L'extension n'est pas un fichier jpg ou png, il ne peut donc pas être upload" &&
+               response.data !== "Erreur lors du téléchargement de l'image !"
+            ) {
+               axios.post(`/api/messages/sendMessage?room_uuid=${encodeURIComponent(roomId)}`, {
+                  conv_uuid: roomId,
+                  content: `![${"Image de " + (this.getUser?.username || '')}](${response.data})`,
+                  sender: this.getUser?.username,
                   message_date: Date.now()
-               }).then(response => {
-                  this.messages.unshift(response.data);
-                  stompClient.send(`/conversations/rooms/${this.getCurrentConv}`, {}, JSON.stringify(response.data))
-               });
+               }).then(msgResponse => {
+                  this.messages.unshift(msgResponse.data);
+                  if (stompClient?.connected) {
+                     stompClient.send(`/conversations/rooms/${encodeURIComponent(roomId)}`, {}, JSON.stringify(msgResponse.data));
+                  }
+               }).catch(() => {});
             }
-         })
+         }).catch(() => {});
       },
       insertEmoji(emoji) {
          document.querySelector(".conv-input > div > input").value += emoji;
@@ -399,16 +473,34 @@ export default {
 
 
       getUserOfRoom() {
-         axios.get(`/api/rooms/findUserOfRoom?room_id=${this.getCurrentConv}`).then(response => {
-            this.room.users = response.data;
-         });
+         const roomId = this.resolvedRoomId;
+         if (!roomId) return;
+         axios.get(`/api/rooms/findUserOfRoom?room_id=${encodeURIComponent(roomId)}`)
+            .then(response => {
+               this.room.users = response.data;
+            })
+            .catch(() => {});
       },
       getMessagesFromJSON() {
-         axios.get(`/api/messages?room_uuid=${this.getCurrentConv}`).then(response => {
-            this.messages = response.data.sort((a, b) => b.message_date - a.message_date);
-            this.pinned = this.messages.filter(elt => (elt.pinned === true));
-         });
+         const roomId = this.resolvedRoomId;
+         if (!roomId) return;
+         axios.get(`/api/messages?room_uuid=${encodeURIComponent(roomId)}`)
+            .then(response => {
+               this.messages = response.data.sort((a, b) => b.message_date - a.message_date);
+               this.pinned = this.messages.filter(elt => elt.pinned === true);
+            })
+            .catch(() => {});
       },
+   },
+
+   watch: {
+      resolvedRoomId(newId, oldId) {
+         if (newId && newId !== oldId) {
+            this.disconnect();
+            this.loadRoomAndConnect(newId);
+         }
+      }
+   },
 
 
       actionInput(event) {
@@ -442,90 +534,68 @@ export default {
          })
          return bool;
       },
-   },
+      loadRoomAndConnect(roomId) {
+         if (!roomId) return;
 
-   mounted() {
-      axios.get(`/api/rooms/findRoomByID?room_uuid=${this.getCurrentConv}`).then(response => {
-         this.room = response.data;
-         this.getMessagesFromJSON();
-         this.connect();
-      })
+         axios.get(`/api/rooms/findRoomByID?room_uuid=${encodeURIComponent(roomId)}`)
+            .then(response => {
+               this.room = response.data;
+               this.getMessagesFromJSON();
+               this.connect();
+            })
+            .catch(() => {});
+      },
+   loadRights() {
+         const userId = this.getUser?.id;
+         const groupId = this.getGroup?.groups_id;
+         if (!userId || !groupId) return;
 
-      // Get rights of user in this group.
-      axios.get(`/api/groups/getRoleByGroupAndUser?user_id=${this.getUser.id}&group_id=${this.getGroup.groups_id}`).then(response => {
-         let fullRights = false;
-         response.data.forEach(elt => {
-            if (elt.rights === "*")
-               fullRights = true;
-         });
+         axios.get(`/api/groups/getRoleByGroupAndUser?user_id=${userId}&group_id=${groupId}`)
+            .then(response => {
+               let fullRights = false;
+               response.data.forEach(elt => {
+                  if (elt.rights === "*")
+                     fullRights = true;
+               });
 
-         if (fullRights) {
-            this.rights = {
-               canSendMessage: true,
-               canReadMessage: true,
-               canChangeGroup: true,
-               canModifyRoom: true,
-               canModifyNotes: true,
-               canStream: true,
-            }
-         } else {
-            response.data.sort((a, b) => {
-               return a.rights.length - b.rights.length;
-            });
+               if (fullRights) {
+                  this.rights = {
+                     canSendMessage: true,
+                     canReadMessage: true,
+                     canChangeGroup: true,
+                     canModifyRoom: true,
+                     canModifyNotes: true,
+                     canStream: true,
+                  };
+               } else if (response.data.length > 0) {
+                  response.data.sort((a, b) => a.rights.length - b.rights.length);
+                  const temp = response.data[response.data.length - 1].rights;
+                  this.rights = {
+                     canSendMessage: temp.includes("s"),
+                     canReadMessage: temp.includes("r"),
+                     canChangeGroup: temp.includes("p"),
+                     canModifyRoom: temp.includes("c"),
+                     canModifyNotes: temp.includes("n"),
+                     canStream: temp.includes("l"),
+                  };
+               }
+            })
+            .catch(() => {});
+      },
+      
 
-            const temp = response.data[response.data.length - 1].rights;
-            this.rights = {
-               canSendMessage: temp.includes("s"),
-               canReadMessage: temp.includes("r"),
-               canChangeGroup: temp.includes("p"),
-               canModifyRoom: temp.includes("c"),
-               canModifyNotes: temp.includes("n"),
-               canStream: temp.includes("l"),
-            }
-         }
-      })
+      mounted() {
+      if (this.resolvedRoomId) {
+         this.loadRoomAndConnect(this.resolvedRoomId);
+      }
+      this.loadRights();
    },
    beforeRouteUpdate() {
       this.disconnect();
-      axios.get(`/api/rooms/findRoomByID?room_uuid=${this.getCurrentConv}`).then(response => {
-         this.room = response.data;
-         this.getMessagesFromJSON();
-      })
-      this.connect();
-
-      // Get rights of user in this group.
-      axios.get(`/api/groups/getRoleByGroupAndUser?user_id=${this.getUser.id}&group_id=${this.getGroup.groups_id}`).then(response => {
-         let fullRights = false;
-         response.data.forEach(elt => {
-            if (elt.rights === "*")
-               fullRights = true;
-         });
-
-         if (fullRights) {
-            this.rights = {
-               canSendMessage: true,
-               canReadMessage: true,
-               canChangeGroup: true,
-               canModifyRoom: true,
-               canModifyNotes: true,
-               canStream: true,
-            }
-         } else {
-            response.data.sort((a, b) => {
-               return a.rights.length - b.rights.length;
-            });
-
-            const temp = response.data[response.data.length - 1].rights;
-            this.rights = {
-               canSendMessage: temp.includes("s"),
-               canReadMessage: temp.includes("r"),
-               canChangeGroup: temp.includes("p"),
-               canModifyRoom: temp.includes("c"),
-               canModifyNotes: temp.includes("n"),
-               canStream: temp.includes("l"),
-            }
-         }
-      })
+      if (this.resolvedRoomId) {
+         this.loadRoomAndConnect(this.resolvedRoomId);
+      }
+      this.loadRights();
    },
    unmounted() {
       this.disconnect();

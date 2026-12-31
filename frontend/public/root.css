@@ -58,3 +58,21 @@ del {
 .w-menu {
     z-index: 500 !important;
 }
+
+.nav-item,
+.sidebar a,
+.sidebar button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+}
+
+.nav-item img,
+.sidebar a img,
+.sidebar button img {
+    position: static;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+}

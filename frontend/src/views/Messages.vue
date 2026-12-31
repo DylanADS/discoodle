@@ -1,62 +1,93 @@
 <template>
-   <div class="Messages" v-if="!(JSON.stringify(getUser) === JSON.stringify({}))">
+   <div class="Messages" v-if="isAuthenticated">
       <div class="left-pannel">
          <div class="settings-box">
             <div>
                <div class="add-conversation" @click="showPopUp = true">
                   +
                </div>
-               <AddConversation v-if="showPopUp" @groupAdded="addNewRoom" @desactivatePopUp="showPopUp = false" />
+               <AddConversation
+                     v-if="showPopUp"
+                     @groupAdded="addNewRoom"
+                     @desactivatePopUp="showPopUp = false"
+               />
 
-               <a class="settings" v-if="JSON.stringify($route.params) === JSON.stringify({})" :style="modifying ? { animation: '10s cubic-bezier(.11, 0, .09, 1) settingsRoll' } : {}" href="#/messages" @click="modifying = !modifying;"><img src="../assets/settings.png" alt="Settings"
-                                          style="height: 100%; width: 100%;"></a>
-               <router-link v-else to="/messages" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; background-color: transparent !important;">
+               <a
+                     class="settings"
+                     v-if="JSON.stringify($route.params) === JSON.stringify({})"
+                     :style="modifying ? { animation: '10s cubic-bezier(.11, 0, .09, 1) settingsRoll' } : {}"
+                     href="#/messages"
+                     @click="modifying = !modifying;"
+               >
+                  <img src="../assets/settings.png" alt="Settings" style="height: 100%; width: 100%;">
+               </a>
+               <router-link
+                     v-else
+                     to="/messages"
+                     style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; background-color: transparent !important;"
+               >
                   <img src="../assets/arrow.svg" alt="" style="width: 70%;">
                </router-link>
             </div>
          </div>
+
          <div class="convs-list">
-            <router-link :key="convs.room_id" v-for="convs in convList" :to="modifying ? `/messages` : `/messages/${convs.room_id}?name=${convs.room_name}`"
-                         @click="!modifying ? setConvUUID(convs.room_id) : ''" :style="modifying ? { backgroundColor: '#15131c !important' } : {}">
+            <router-link
+                  :key="convs.room_id"
+                  v-for="convs in convList"
+                  :to="modifying ? `/messages` : `/messages/${convs.room_id}?name=${convs.room_name}`"
+                  @click="!modifying ? setConvUUID(convs.room_id) : ''"
+                  :style="modifying ? { backgroundColor: '#15131c !important' } : {}"
+            >
                <div class="link-content">
                   <div class="user-logo">
-                     <img v-if="convs.link_picture !== null" :src="convs.link_picture" alt="">
-                     <img src="../assets/group.svg" alt="" v-else-if="convs.users.length > 2" style="width: 65%;">
-                     <span v-else>{{ convs.room_name.charAt(0).toUpperCase() }}</span>
+                     <img v-if="Boolean(convs.link_picture)" :src="convs.link_picture" alt="">
+                     <img src="../assets/group.svg" alt="" v-else-if="convs.users?.length > 2" style="width: 65%;">
+                     <span v-else>{{ convs.room_name?.charAt(0).toUpperCase() || '?' }}</span>
                   </div>
                   <div class="conv-name">
                      {{ convs.room_name }}
                   </div>
-                  <button class="edit-button" v-if="modifying" @click="editRoom.show = !editRoom.show; new_name = ''; setConvUUID(convs.room_id)">
+                  <button
+                        class="edit-button"
+                        v-if="modifying"
+                        @click.prevent.stop="editRoom.show = !editRoom.show; new_name = ''; setConvUUID(convs.room_id);"
+                  >
                      <img src="../assets/pen.svg" alt="" style="width: 60%;">
                   </button>
-                  <w-dialog
-                        v-model="editRoom.show"
-                        :fullscreen="editRoom.fullscreen"
-                        :width="editRoom.width"
-                        :persistent="editRoom.persistent"
-                        :persistent-no-animation="editRoom.persistentNoAnimation"
-                  >
-                     <div>
-                        <span style="margin-bottom: 10px; font-size: 19px; font-weight: 600; color: #454150">Modifier la discussion :</span>
-                        <w-input color="primary-dark2" :minlength="1" v-model="new_name">Modifier le nom de la room.</w-input>
-                        <div style="display: flex; flex-direction: column; justify-content: space-between; margin-top: 10px;">
-                           <button class="submit" @click="deleteRoom" style="background-color: #E85C5C !important;">
-                              Supprimer
-                           </button>
-                           <button class="submit" @click="exitRoom" style="background-color: #E85C5C !important;">
-                              Quitter la conversation
-                           </button>
-                           <button class="submit" @click="roomEdit">
-                              Enregistrer
-                           </button>
-                        </div>
-                     </div>
-                  </w-dialog>
                </div>
             </router-link>
          </div>
       </div>
+
+      <w-dialog
+            v-model="editRoom.show"
+            :fullscreen="editRoom.fullscreen"
+            :width="editRoom.width"
+            :persistent="editRoom.persistent"
+            :persistent-no-animation="editRoom.persistentNoAnimation"
+      >
+         <div>
+            <span style="margin-bottom: 10px; font-size: 19px; font-weight: 600; color: #454150">
+               Modifier la discussion :
+            </span>
+            <w-input color="primary-dark2" :minlength="1" v-model="new_name">
+               Modifier le nom de la room.
+            </w-input>
+            <div style="display: flex; flex-direction: column; justify-content: space-between; margin-top: 10px;">
+               <button class="submit" @click="deleteRoom" style="background-color: #E85C5C !important;">
+                  Supprimer
+               </button>
+               <button class="submit" @click="exitRoom" style="background-color: #E85C5C !important;">
+                  Quitter la conversation
+               </button>
+               <button class="submit" @click="roomEdit">
+                  Enregistrer
+               </button>
+            </div>
+         </div>
+      </w-dialog>
+
       <div class="right-pannel">
          <router-view @userChanged="getRoomsFromDB" />
       </div>
@@ -75,13 +106,36 @@ export default {
    components: {AddConversation, Account},
    computed: {
       ...mapGetters(['getColors', 'getUser', 'getCurrentConv']),
+      isAuthenticated() {
+         const u = this.getUser;
+         return Boolean(u && typeof u === 'object' && Object.keys(u).length > 0 && u.id);
+      }
    },
    methods: {
       ...mapActions(['setConvUUID']),
       getRoomsFromDB() {
-         axios.get(`/api/users/seeAllRooms?user_id=${this.getUser.id}`).then(response => {
-            this.convList = response.data
+         if (!this.getUser?.id) return;
+         axios.get(`/api/users/seeAllRooms?user_id=${encodeURIComponent(this.getUser.id)}`).then(response => {
+            this.convList = response.data;
+         })
+         .catch(() => {});
+      },
+      resolveConvId() {
+         const candidates = [
+            this.$route?.params?.room_id,
+            this.$route?.params?.roomId,
+            this.$route?.params?.id,
+            this.$route?.params?.convId,
+            this.getCurrentConv,
+         ];
+
+         const found = candidates.find(v => {
+            if (v === undefined || v === null) return false;
+            const str = String(v).trim();
+            return str !== '' && str !== 'undefined' && str !== 'null';
          });
+
+         return found ? String(found).trim() : '';
       },
       addNewRoom(group) {
          this.convList.unshift({
@@ -89,34 +143,43 @@ export default {
             room_name: group.room_name,
             room_id: group.room_id,
             users: group.users
-         })
+         });
       },
       roomEdit() {
-         if (this.new_name === "")
-            return
-         const conv_uuid = this.getCurrentConv;
-         axios.put(`/api/rooms/renameRoom?room_id=${conv_uuid}&new_name=${this.new_name}`).then(() => {
-            this.convList.filter(elt => elt.room_id === conv_uuid).map(elt => elt.room_name = this.new_name);
-            this.editRoom.show = false;
-            this.modifying = false;
-         })
+         const conv_uuid = this.resolveConvId();
 
+         if (!this.new_name.trim() || !conv_uuid) return;
+         axios.put(`/api/rooms/renameRoom?room_id=${encodeURIComponent(conv_uuid)}&new_name=${encodeURIComponent(this.new_name)}`)
+            .then(() => {
+               this.convList
+                  .filter(elt => elt.room_id === conv_uuid)
+                  .forEach(elt => { elt.room_name = this.new_name; });
+               this.editRoom.show = false;
+               this.modifying = false;
+            })
+            .catch(() => {});
       },
       deleteRoom() {
-         const conv_uuid = this.getCurrentConv
-         axios.delete(`/api/rooms/removeRoom?room_id=${conv_uuid}`).then(() => {
+         const conv_uuid = this.resolveConvId();
+         if (!conv_uuid) return;
+
+         axios.delete(`/api/rooms/removeRoom?room_id=${encodeURIComponent(conv_uuid)}`).then(() => {
             this.convList = this.convList.filter(elt => elt.room_id !== conv_uuid);
             this.editRoom.show = false;
             this.modifying = false;
          })
+         .catch(() => {});
       },
       exitRoom() {
-         const conv_uuid = this.getCurrentConv;
-         axios.delete(`/api/rooms/removeMember?room_id=${conv_uuid}&user_id=${this.getUser.id}`).then(() => {
+         if (!this.getUser?.id) return;
+         const conv_uuid = this.resolveConvId();
+         if (!conv_uuid) return;
+         axios.delete(`/api/rooms/removeMember?room_id=${encodeURIComponent(conv_uuid)}&user_id=${encodeURIComponent(this.getUser.id)}`).then(() => {
             this.convList = this.convList.filter(elt => elt.room_id !== conv_uuid);
             this.editRoom.show = false;
             this.modifying = false;
          })
+         .catch(() => {});
       },
    },
    data() {
@@ -133,13 +196,14 @@ export default {
             width: 300
          },
          new_name: ""
-      }
+      };
    },
    mounted() {
-      if (!(JSON.stringify(this.getUser) === JSON.stringify({})))
-         this.getRoomsFromDB()
+      if (this.isAuthenticated) {
+         this.getRoomsFromDB();
+      }
    }
-}
+};
 </script>
 
 <style scoped>
@@ -199,7 +263,7 @@ export default {
    outline: none;
    background: none;
 
-   margin-right: 3px
+   margin-right: 3px;
 }
 
 .settings:hover {
@@ -333,7 +397,7 @@ export default {
 
 .edit-button > img {
    animation: shaking 4s ease-in-out infinite;
-   transform-origin:50% 50%;
+   transform-origin: 50% 50%;
 }
 
 @keyframes settingsRoll {

@@ -77,10 +77,18 @@ export default {
       ...mapGetters(['getFriends', 'getCurrentConv'])
    },
    mounted() {
-      if (this.getCurrentConv !== "")
-         axios.get(`/api/rooms/findUserOfRoom?room_id=${this.getCurrentConv}`).then(response => {
-            this.users = response.data;
+      const roomId = this.getCurrentConv || this.$route?.params?.id || this.$route?.params?.roomId || "";
+      const cleanId = String(roomId).trim();
+      if (!cleanId || cleanId === "undefined" || cleanId === "null") return;
+
+      axios
+         .get(`/api/rooms/findUserOfRoom?room_id=${encodeURIComponent(cleanId)}`)
+         .then(response => {
+            this.users = Array.isArray(response.data) ? response.data : [];
          })
+         .catch(() => {
+            this.users = [];
+         });
    }
 }
 </script>

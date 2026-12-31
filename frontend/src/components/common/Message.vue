@@ -6,21 +6,25 @@
                style="color: #7f7f7f; margin-left: 20px; margin-right: 20px; font-weight: 500; font-size: 11px;">
             (Modifié)
          </span>
-         <w-tooltip :left="belong_to_myself" :right="!belong_to_myself" v-if="!messageEdit"
-                    :class="mention ? 'message-content mention' : 'message-content'"
-                    :style="belong_to_myself ? { marginRight: '10px', backgroundColor: '#e85c5c', color: '#F4F4F4', fontWeight: 500 } : { marginLeft: '10px', backgroundColor: '#C4C4C4' }">
+         <w-tooltip :left="belong_to_myself" :right="!belong_to_myself" v-if="!messageEdit">
             <template #activator="{ on }">
-               <div v-on="on" v-html="displayMessage(content, true, true, true)">
-
-               </div>
+               <div
+                  v-on="on"
+                  :class="mention ? 'message-content mention' : 'message-content'"
+                  :style="belong_to_myself ? { marginRight: '10px', backgroundColor: '#e85c5c', color: '#F4F4F4', fontWeight: 500 } : { marginLeft: '10px', backgroundColor: '#C4C4C4', color: '#454150' }"
+                  v-html="displayMessage(content, true, true, true)"
+               ></div>
             </template>
             {{ sender }}
          </w-tooltip>
-         <w-tooltip :right="!belong_to_myself" :left="belong_to_myself" v-else
-                    :class="mention ? 'message-content mention' : 'message-content'"
-                    :style="belong_to_myself ? { marginRight: '10px', backgroundColor: '#e85c5c', color: '#F4F4F4', fontWeight: 500 } : { marginLeft: '10px', backgroundColor: '#F4F4F4' }">
+
+         <w-tooltip :right="!belong_to_myself" :left="belong_to_myself" v-else>
             <template #activator="{ on }">
-               <div v-on="on">
+               <div
+                  v-on="on"
+                  :class="mention ? 'message-content mention' : 'message-content'"
+                  :style="belong_to_myself ? { marginRight: '10px', backgroundColor: '#e85c5c', color: '#F4F4F4', fontWeight: 500 } : { marginLeft: '10px', backgroundColor: '#C4C4C4', color: '#454150' }"
+               >
                   <input type="text" :value="content" autocomplete="off" @keydown="actionInput">
                </div>
             </template>
@@ -39,10 +43,9 @@
             </button>
          </div>
          <div class="user-logo" :style="{ backgroundColor: '#F4F4F4' }">
-            <span v-if="user.link_to_avatar === null">{{ sender.charAt(0).toUpperCase() }}</span>
+            <span v-if="!user?.link_to_avatar">{{ String(sender || '?').charAt(0).toUpperCase() }}</span>
             <img :src="user.link_to_avatar" alt="" v-else>
          </div>
-
       </div>
    </div>
 </template>
@@ -74,12 +77,12 @@ export default {
       },
       message_id: {
          type: Number,
-         required: true,
+         required: true
       },
       edited: {
          type: Boolean,
          required: true,
-         default: false,
+         default: false
       },
       canRemove: {
          type: Boolean,
@@ -91,19 +94,19 @@ export default {
       },
       canPin: {
          type: Boolean,
-         default: true,
+         default: true
       }
    },
    methods: {
       filterEmoji(content) {
-         // Regex to match with the emoji string encode ( ':xxxxx_xxx_xxx_xxx:' where '_' is optionnal )
          const regex = ":[a-zA-Z0-9]+(?:_[a-zA-Z0-9]+)*:";
          const emoji = [...content.matchAll(regex)];
          if (emoji && emoji.length > 0) {
             emoji.forEach(elt => {
-               if (emojis[elt[0].replaceAll(":", "")])
+               if (emojis[elt[0].replaceAll(":", "")]) {
                   content = content.replace(elt[0], emojis[elt[0].replaceAll(":", "")]);
-            })
+               }
+            });
          }
          return content;
       },
@@ -111,21 +114,31 @@ export default {
          return marked(content);
       },
       filterPing(content) {
-         if (content.match(`(@${this.getUser.username})$|(@${this.getUser.username} )`)) {
-            this.mention = true;
-            return content.replaceAll(`@${this.getUser.username}`, `@${this.getUser.name}`);
-         } else {
+         const username = this.getUser?.username;
+         if (!username || !content) {
             this.mention = false;
+            return content;
          }
+         const escaped = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+         const regex = new RegExp(`(@${escaped})(?=$|\\s)`);
+         if (regex.test(content)) {
+            this.mention = true;
+            const displayName = this.getUser?.name || username;
+            return content.replaceAll(`@${username}`, `@${displayName}`);
+         }
+         this.mention = false;
          return content;
       },
-      displayMessage(content, mardkdown, emojis, ping) {
-         if (ping)
+      displayMessage(content, markdown, emojiFlag, ping) {
+         if (ping) {
             content = this.filterPing(content);
-         if (emojis)
+         }
+         if (emojiFlag) {
             content = this.filterEmoji(content);
-         if (mardkdown)
+         }
+         if (markdown) {
             content = this.filterMarkdown(content);
+         }
 
          const body = new DOMParser().parseFromString(content, "text/html").querySelector("body");
 
@@ -141,11 +154,11 @@ export default {
          return body.innerHTML;
       },
       pinMessage() {
-         axios.put(`/api/messages/pinMessage?message_id=${this.message_id}`);
+         axios.put(`/api/messages/pinMessage?message_id=${this.message_id}`).catch(() => {});
          this.$emit('pinnedMessage', this.message_id);
       },
       deleteMessage() {
-         axios.delete(`/api/messages/deleteMessage?message_id=${this.message_id}`);
+         axios.delete(`/api/messages/deleteMessage?message_id=${this.message_id}`).catch(() => {});
          this.$emit('deletedMessage', this.message_id);
       },
       editMessage(content) {
@@ -153,22 +166,24 @@ export default {
             axios.put(`/api/messages/editMessage`, {
                message_id: this.message_id,
                content: content
-            })
+            }).catch(() => {});
             this.$emit('editedMessage', this.message_id, content);
          }
       },
-
       actionInput(event) {
-         const input = document.querySelector(".message-content > div > input")
-         if (event.keyCode === 13) {
-            if (input.value === "")
-               this.deleteMessage();
-            else
-               this.editMessage(input.value);
+         if (event.keyCode === 27) {
+            event.target.value = this.content;
             this.messageEdit = false;
-         } else {
-            this.messageEdit = event.keyCode !== 27;
-            input.value = this.displayMessage(input.value, false, false, false);
+            return;
+         }
+         if (event.keyCode === 13) {
+            const value = event.target.value;
+            if (value === "") {
+               this.deleteMessage();
+            } else {
+               this.editMessage(value);
+            }
+            this.messageEdit = false;
          }
       }
    },
@@ -181,14 +196,20 @@ export default {
          showPin: false,
          messageEdit: false,
          user: {}
-      }
+      };
    },
    mounted() {
-      axios.get(`/api/users/findByUserName?username=${this.sender}`).then(response => {
-         this.user = response.data;
-      })
+      if (!this.sender) return;
+      axios
+         .get(`/api/users/findByUserName?username=${encodeURIComponent(this.sender)}`)
+         .then(response => {
+            this.user = response.data && typeof response.data === 'object' ? response.data : {};
+         })
+         .catch(() => {
+            this.user = {};
+         });
    }
-}
+};
 </script>
 
 <style scoped>
@@ -228,6 +249,16 @@ export default {
    font-weight: 600;
 }
 
+::v-deep .message-content p {
+   color: inherit;
+   margin: 0;
+}
+
+::v-deep .message-content a {
+   color: inherit;
+   text-decoration: underline;
+}
+
 .user-logo {
    min-width: 40px;
    min-height: 40px;
@@ -244,11 +275,13 @@ export default {
    justify-content: center;
 
    border-radius: 100px;
+   overflow: hidden;
 }
 
 .user-logo > img {
    width: 100%;
    height: 100%;
+   object-fit: cover;
 }
 
 .mention {
@@ -311,7 +344,7 @@ export default {
    color: #f4f4f4;
 }
 
-.message-content > div > input {
+.message-content > input {
    border: none;
    outline: none;
    background-color: #ff8888;

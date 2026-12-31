@@ -9,6 +9,11 @@ module.exports = {
             .use('babel-loader')
             .loader('babel-loader')
             .end();
+
+            config.plugin('define').tap((args) => {
+                args[0]['__VUE_PROD_HYDRATION_MISMATCH_DETAILS__'] = JSON.stringify(false);
+                return args;
+            });
     },
     devServer: {
         proxy: {
